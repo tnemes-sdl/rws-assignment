@@ -36,9 +36,23 @@ Result:
 - Deviations: none. CJK limitation (D7) pinned by `languagesWithoutSpacesCountOneWordPerRun`.
 
 ## Task 3 — `POST /api/v1/analyses` with raw `text/plain`
-Depends on: 2 · Status: Open
+Depends on: 2 · Status: **Done**
 - Controller + response DTO (D4, D5).
 - Tests: MockMvc 200 shape, blank → 400, wrong media type → 415.
+
+Result:
+- Added: `AnalysisController` (`POST /api/v1/analyses`, consumes `text/plain`, produces JSON, `@NotBlank` body),
+  `AnalysisResponse` (API contract: `counts`, `topWords`, `sentences`), `ApiExceptionHandler`
+  (`@RestControllerAdvice`, central problem-details mapping), `AnalysisControllerTest` (8 `@WebMvcTest` tests:
+  200 shape, UTF-8 without charset, blank → 400 with message, empty → 400, JSON → 415, no Content-Type → 415,
+  `Accept: xml` → 406, GET → 405 with `Allow: POST`). README: endpoint table + curl.
+- Verified: `mvn -pl analysis-service verify` → BUILD SUCCESS, 39 tests. Live jar + curl: 200 JSON, blank → 400
+  `"detail":"text must not be blank"`, JSON → 415 problem detail.
+- Deviation: `ApiExceptionHandler` was not in the task list. Spring's default 400 detail for a blank body was only
+  "Validation failure", so the constraint message is surfaced centrally.
+- Impact on task 4: raw-text body is still decoded leniently by Spring (invalid UTF-8 → U+FFFD) and has no size
+  limit; task 4 should apply the strict UTF-8 decoding and 5 MB limit to both inputs, and add its 413/400 mapping
+  to `ApiExceptionHandler`.
 
 ## Task 4 — File upload on the analysis resource
 Depends on: 3 · Status: Open
