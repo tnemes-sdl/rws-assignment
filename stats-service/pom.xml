@@ -13,6 +13,19 @@
     <artifactId>stats-service</artifactId>
     <name>stats-service</name>
 
+    <!-- Only this service owns data (PLAN.md D6): plain JDBC for one insert and two aggregate queries -->
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+
     <build>
         <plugins>
             <plugin>

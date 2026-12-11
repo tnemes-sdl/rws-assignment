@@ -76,19 +76,43 @@ Result:
   ignored (body must be UTF-8). 413 detail differs by path: Tomcat's "Maximum upload size exceeded" for uploads,
   ours for raw text.
 
-## Task 5 — `StatsWindow` core
-Depends on: 1 · Status: Open
+## Task 5 — Stats core (SQL store)
+Depends on: 1 · Status: **Done** (implemented together with task 6, one commit)
 - Totals, average, sliding 60 s window with injectable `Clock` (D10).
 - Tests: window expiry at boundary, zero texts, concurrent `record`.
 
+Result:
+- Scope changed by user decision: SQL store `text_events` instead of an in-memory ring buffer (PLAN.md D6, D10 updated).
+- Added: `schema.sql` (user's DDL, `IF NOT EXISTS`), `TextEventRepository` (`JdbcClient`: insert, all-time and
+  since-cutoff aggregates), `EventAggregate`, `StatsService` (`Clock`-stamped events, 60 s window, inclusive start),
+  `Clock` bean in `StatsServiceApplication`; stats-service `pom.xml` + `spring-boot-starter-jdbc`, `h2`;
+  `application.yml` datasource (`STATS_DB_URL`, default `jdbc:h2:file:./data/stats;MODE=MySQL`); `.gitignore` data dirs.
+- Tests: `StatsServiceTest` (6, `@JdbcTest` on in-memory H2 MySQL mode + `MutableClock`: zeros, totals, 1.5 average,
+  boundary at exactly 60 s vs +1 ms, window average, 8×50 concurrent records, negative rejected);
+  `TextEventRepositoryPersistenceTest` (file DB in `@TempDir`: data survives a reopen, schema script re-runnable).
+- Verified: mutation `>=` → `>` in the window query made `eventExactly60SecondsOld…` fail.
+
 ## Task 6 — Stats API
-Depends on: 5 · Status: Open
-- `POST /api/v1/stats/samples` (204), `GET /api/v1/stats`.
+Depends on: 5 · Status: **Done** (same commit as task 5)
+- `POST /api/v1/stats/text-events` (204), `GET /api/v1/stats`.
 - Tests: MockMvc validation and response shape.
+
+Result:
+- Added: `StatsController`, `TextEventRequest` (`@NotNull @PositiveOrZero wordCount`), `StatsResponse`
+  (`totalWords`, `totalTexts`, `averageWordsPerText`, `lastMinute{texts, words, averageWordsPerText}`),
+  `ApiExceptionHandler` (field-level 400 detail; `DataAccessException` → 503 with a generic detail, logged).
+- Tests: `StatsControllerTest` (9 `@WebMvcTest`: 204 + recorded, zero valid, missing/negative → 400 naming the field,
+  malformed JSON → 400, text/plain → 415, GET shape, store down → 503 on GET and POST). Smoke test now uses an
+  in-memory DB (also proves the DB health indicator is UP).
+- Verified: `mvn -pl stats-service verify` → BUILD SUCCESS, 18 tests. Live jar: 3 POSTs → 204, GET →
+  `{"totalWords":63,"totalTexts":3,"averageWordsPerText":21.0,...}`; restart → same values read from `data/stats.mv.db`;
+  `wordCount:-3` → 400 `"wordCount: must be greater than or equal to 0"`.
+- Deviation: endpoint renamed `samples` → `text-events` to match the table.
 
 ## Task 7 — Wire analysis → stats
 Depends on: 4, 6 · Status: Open
 - `StatsClient` (RestClient, config URL, timeouts), best-effort reporting (D2, D3).
+- Note from tasks 5–6: target is `POST /api/v1/stats/text-events` with `{"wordCount": n}` → 204.
 - Tests: `@RestClientTest` + `MockRestServiceServer`; analysis still 200 when stats is down.
 
 ## Task 8 — Docker Compose (optional)
@@ -98,3 +122,6 @@ Depends on: 7 · Status: Open
 ## Task 9 — README design brief
 Depends on: 7 · Status: Open
 - Prerequisites, build/test/run, curl for every endpoint, design brief (decomposition & replicas, API & trade-off, performance & measurement).
+- Note from tasks 5–6: include the user's storage improvements — Redis cache (evict or 1–5 s TTL), per-second Redis
+  counters for the window (MySQL stays source of truth, SQL fallback), rollup table with `last_event_id` (roll up only
+  events older than a few seconds), retention/partitioning by day; and that totals are a full scan today.

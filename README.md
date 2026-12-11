@@ -6,7 +6,7 @@ Design decisions are in [PLAN.md](PLAN.md), the incremental task list in [TASKS.
 | Module             | Port | Responsibility                                       |
 |--------------------|------|------------------------------------------------------|
 | `analysis-service` | 8081 | Stateless text analysis (counts, top words, sentences) |
-| `stats-service`    | 8082 | Owns the processing statistics (in memory)            |
+| `stats-service`    | 8082 | Owns the processing statistics (SQL table `text_events`; H2 file DB locally) |
 
 Both expose `/actuator/health`. Errors are RFC 9457 problem details (`application/problem+json`).
 *Endpoints are added task by task; see TASKS.md for progress.*
@@ -16,6 +16,8 @@ Both expose `/actuator/health`. Errors are RFC 9457 problem details (`applicatio
 |--------------------------|----------|------------------------------|---------|------------------------------------------|
 | `POST /api/v1/analyses`  | analysis | `text/plain` body (UTF-8)    | 200 JSON | 400 blank/empty/invalid UTF-8, 413 > 5 MB, 415 other content type, 406 non-JSON `Accept` |
 | `POST /api/v1/analyses`  | analysis | `multipart/form-data`, UTF-8 file in part `file` | 200 JSON | as above, plus 400 missing `file` part |
+| `POST /api/v1/stats/text-events` | stats | JSON `{"wordCount": 42}` (internal, called by analysis-service) | 204 | 400 missing/negative `wordCount` or malformed JSON, 415 non-JSON, 503 store unavailable |
+| `GET /api/v1/stats`      | stats    | —                            | 200 JSON | 503 store unavailable |
 
 Both inputs share one 5 MB limit (`analysis.max-text-size`) and strict UTF-8 decoding; a leading BOM is ignored.
 
@@ -27,6 +29,16 @@ Response shape:
   "sentences": [ "The quick brown fox", "The lazy dog sleeps", "The end" ]
 }
 ```
+
+Stats shape (`lastMinute` = events at or after now − 60 s; averages are `0` when there are no texts):
+```json
+{ "totalWords": 63, "totalTexts": 3, "averageWordsPerText": 21.0,
+  "lastMinute": { "texts": 3, "words": 63, "averageWordsPerText": 21.0 } }
+```
+
+Stats are stored in `text_events` (`stats-service/src/main/resources/schema.sql`). Locally this is an H2 file database
+in MySQL mode at `./data/stats` (relative to the working directory, git-ignored), so stats survive restarts. To use
+MySQL, set `STATS_DB_URL` and provide `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` from the environment.
 
 ## Prerequisites
 - JDK 21 or newer (the code is compiled for Java 21).
@@ -56,4 +68,8 @@ curl -s -X POST localhost:8081/api/v1/analyses -H 'Content-Type: text/plain' \
 # Analyse an uploaded file
 printf 'The cat sat. The dog ran.\nThe end' > sample.txt
 curl -s -X POST localhost:8081/api/v1/analyses -F file=@sample.txt
+
+# Stats (until task 7 wires the services, record an event by hand)
+curl -s -X POST localhost:8082/api/v1/stats/text-events -H 'Content-Type: application/json' -d '{"wordCount": 42}' -w '%{http_code}\n'
+curl -s localhost:8082/api/v1/stats
 ```

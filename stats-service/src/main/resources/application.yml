@@ -7,6 +7,13 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  datasource:
+    # File-based H2 in MySQL mode: survives restarts, nothing to install (PLAN.md D6).
+    # Point STATS_DB_URL (plus SPRING_DATASOURCE_USERNAME/PASSWORD from the environment) at MySQL in production.
+    url: ${STATS_DB_URL:jdbc:h2:file:./data/stats;MODE=MySQL;DATABASE_TO_LOWER=TRUE}
+  sql:
+    init:
+      mode: always
 
 management:
   endpoints:

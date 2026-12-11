@@ -12,8 +12,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Full context starts, health is exposed, and errors are rendered as RFC 9457 problem details. */
-@SpringBootTest
+/**
+ * Full context starts, health (including the database) is exposed, and errors are rendered as RFC 9457 problem
+ * details. In-memory database so the test never writes the local ./data file.
+ */
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:smoke;MODE=MySQL;DATABASE_TO_LOWER=TRUE")
 @AutoConfigureMockMvc
 class StatsServiceSmokeTest {
 
