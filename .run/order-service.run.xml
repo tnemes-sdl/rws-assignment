@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="order-service" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.example.order.OrderServiceApplication" />
+    <module name="order-service" />
+    <envs>
+      <env name="PRODUCT_SERVICE_URL" value="http://localhost:8081" />
+    </envs>
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
