@@ -132,12 +132,23 @@ Result:
   nor the client swallows errors.
 
 ## Task 8 — Docker Compose (optional)
-Depends on: 7 · Status: Open
+Depends on: 7 · Status: **Skipped** (user decision, time box; the services run with Maven or `java -jar` only)
 - Dockerfile per service + `docker-compose.yml`.
 
 ## Task 9 — README design brief
-Depends on: 7 · Status: Open
+Depends on: 7 · Status: **Done**
 - Prerequisites, build/test/run, curl for every endpoint, design brief (decomposition & replicas, API & trade-off, performance & measurement).
 - Note from tasks 5–6: include the user's storage improvements — Redis cache (evict or 1–5 s TTL), per-second Redis
   counters for the window (MySQL stays source of truth, SQL fallback), rollup table with `last_event_id` (roll up only
   events older than a few seconds), retention/partitioning by day; and that totals are a full scan today.
+
+Result:
+- `README.md` rewritten: architecture, prerequisites, build/test, run (with configuration table), sample requests for
+  every endpoint with captured outputs, API table and rules, design brief (decomposition, replicas/scaling, broker
+  option, API design and the POST-200 trade-off, measured baseline, bottlenecks, improvements incl. the user's storage
+  improvements, measurement plan), known limitations.
+- Verified against the running jars (ports 18081/18082, because 8081/8082 were used by the user's own processes):
+  every sample curl returns the documented output; stats sample `18 / 2 / 9.0` on a fresh DB;
+  `http.server.requests` and `http.client.requests` metrics exist; baseline measured (400 B: p50 3.4 ms, p95 5.4 ms
+  over 200 sequential requests; 5 MB: 0.52 s cold, 0.10–0.12 s warm, 5.3 MB response).
+- No code changes.
