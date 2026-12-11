@@ -7,7 +7,6 @@ target/
 
 # Assignment brief and AI session export: kept out of the repo (PLAN.md D14)
 Dev_Take_Home_Assignment_one_page.pdf
-session-ai.txt
 
 # Local H2 database files of stats-service (created by the root or module working directory)
 /data/
