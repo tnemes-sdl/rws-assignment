@@ -1,0 +1,9 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="analysis-service" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.example.text.analysis.AnalysisServiceApplication" />
+    <module name="analysis-service" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

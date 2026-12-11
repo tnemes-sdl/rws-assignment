@@ -1,0 +1,61 @@
+# Tasks
+
+Each task ends with a green `mvn verify` and is a single commit. Decisions (D#) are in `PLAN.md`.
+
+## Task 1 — Repurpose skeleton
+Depends on: —
+Status: **Done**
+- `git mv` modules: order-service → `analysis-service` (:8081), product-service → `stats-service` (:8082).
+- Remove product/order domain, JPA and H2 (D6); keep problem details (D5) and actuator.
+- Rename root artifact and packages (D13); update `.run` configs, `.gitignore` (D14), README run section.
+- Add JaCoCo (D12).
+- Acceptance: both services start; `/actuator/health` is UP; unknown paths return problem details; `mvn verify` green and produces JaCoCo reports.
+
+Result:
+- Changed: root `pom.xml` (artifact rename, JPA/H2 removed, JaCoCo 0.8.16 pinned), module poms, `application.yml` ×2
+  (datasource/JPA/HTTP-client settings removed, ports 8081/8082), `*ServiceApplication.java` ×2 (new packages),
+  `.run/*`, `.gitignore`, `README.md`; added `PLAN.md`, `TASKS.md`. Deleted product/order domain classes and their tests.
+- Tests added: `AnalysisServiceSmokeTest`, `StatsServiceSmokeTest` (health UP; unknown path → 404 `application/problem+json`).
+- Verified: `mvn clean verify` → BUILD SUCCESS, 4 tests, JaCoCo `target/site/jacoco/index.html` in both modules;
+  both jars started with `java -jar`, `curl /actuator/health` → `{"status":"UP"}` on 8081 and 8082,
+  `curl localhost:8082/api/v1/nope` → 404 `application/problem+json`.
+- Deviations: `PLAN.md`/`TASKS.md` created in this task (the plan existed only in chat). HTTP-client timeouts removed
+  from analysis-service config; they return with `StatsClient` in task 7.
+
+## Task 2 — `TextAnalyzer` core
+Depends on: 1 · Status: Open
+- Plain-Java counts (words, code points, UTF-8 bytes), top 10, sentences (D7–D9).
+- Tests: parameterized unit tests — empty, Unicode/emoji, punctuation, case, ties, < 10 words, `...`, no trailing period.
+
+## Task 3 — `POST /api/v1/analyses` with raw `text/plain`
+Depends on: 2 · Status: Open
+- Controller + response DTO (D4, D5).
+- Tests: MockMvc 200 shape, blank → 400, wrong media type → 415.
+
+## Task 4 — File upload on the analysis resource
+Depends on: 3 · Status: Open
+- Multipart `file`, strict UTF-8 decode, 5 MB limit (D11).
+- Tests: MockMvc upload, missing part, oversized → 413, invalid UTF-8 → 400.
+
+## Task 5 — `StatsWindow` core
+Depends on: 1 · Status: Open
+- Totals, average, sliding 60 s window with injectable `Clock` (D10).
+- Tests: window expiry at boundary, zero texts, concurrent `record`.
+
+## Task 6 — Stats API
+Depends on: 5 · Status: Open
+- `POST /api/v1/stats/samples` (204), `GET /api/v1/stats`.
+- Tests: MockMvc validation and response shape.
+
+## Task 7 — Wire analysis → stats
+Depends on: 4, 6 · Status: Open
+- `StatsClient` (RestClient, config URL, timeouts), best-effort reporting (D2, D3).
+- Tests: `@RestClientTest` + `MockRestServiceServer`; analysis still 200 when stats is down.
+
+## Task 8 — Docker Compose (optional)
+Depends on: 7 · Status: Open
+- Dockerfile per service + `docker-compose.yml`.
+
+## Task 9 — README design brief
+Depends on: 7 · Status: Open
+- Prerequisites, build/test/run, curl for every endpoint, design brief (decomposition & replicas, API & trade-off, performance & measurement).

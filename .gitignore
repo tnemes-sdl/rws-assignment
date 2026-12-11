@@ -4,3 +4,7 @@ target/
 .vscode/
 .DS_Store
 *.log
+
+# Assignment brief and AI session export: kept out of the repo (PLAN.md D14)
+Dev_Take_Home_Assignment_one_page.pdf
+session-ai.txt
