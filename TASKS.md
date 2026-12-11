@@ -55,9 +55,26 @@ Result:
   to `ApiExceptionHandler`.
 
 ## Task 4 — File upload on the analysis resource
-Depends on: 3 · Status: Open
+Depends on: 3 · Status: **Done**
 - Multipart `file`, strict UTF-8 decode, 5 MB limit (D11).
 - Tests: MockMvc upload, missing part, oversized → 413, invalid UTF-8 → 400.
+
+Result:
+- Added: `TextInputReader` (bounded read, strict UTF-8, BOM strip, blank check; shared by both inputs),
+  `InvalidTextException` (400), `TextTooLargeException` (413), `TextInputReaderTest` (8 unit tests, 10-byte limit).
+- Changed: `AnalysisController` (new `analyzeFile` for `multipart/form-data`; raw text now read as a bounded
+  `InputStream` instead of `String`), `ApiExceptionHandler` (handlers for the two exceptions; the task-3
+  `@NotBlank` override removed because the blank check moved into the reader with the same message),
+  `application.yml` (`analysis.max-text-size: 5MB`, multipart limits), `AnalysisControllerTest` (+9 tests:
+  limit boundary and 413 for raw and file, invalid UTF-8 for both, upload 200, BOM, missing part, blank file;
+  the 8 task-3 tests unchanged and green), README (upload row, limits, curl).
+- Verified: `mvn -pl analysis-service verify` → BUILD SUCCESS, 56 tests. Live jar + curl: upload → 200;
+  invalid UTF-8 file → 400; 5 MB + 1 upload and 7 MB upload → 413 (Tomcat multipart limit); 5 MB + 1 raw → 413
+  (`TextInputReader`); missing `file` part → 400.
+- Deviations (minor): leading BOM stripped; the `file` part's own content type is not checked (strict UTF-8
+  decoding is the guard; curl sends `.md` as `application/octet-stream`); a `charset` parameter on the raw body is
+  ignored (body must be UTF-8). 413 detail differs by path: Tomcat's "Maximum upload size exceeded" for uploads,
+  ours for raw text.
 
 ## Task 5 — `StatsWindow` core
 Depends on: 1 · Status: Open

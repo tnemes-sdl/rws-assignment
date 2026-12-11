@@ -14,7 +14,10 @@ Both expose `/actuator/health`. Errors are RFC 9457 problem details (`applicatio
 ## Endpoints
 | Method & path            | Service  | Request                      | Success | Errors                                   |
 |--------------------------|----------|------------------------------|---------|------------------------------------------|
-| `POST /api/v1/analyses`  | analysis | `text/plain` body (UTF-8)    | 200 JSON | 400 blank/empty, 415 other content type, 406 non-JSON `Accept` |
+| `POST /api/v1/analyses`  | analysis | `text/plain` body (UTF-8)    | 200 JSON | 400 blank/empty/invalid UTF-8, 413 > 5 MB, 415 other content type, 406 non-JSON `Accept` |
+| `POST /api/v1/analyses`  | analysis | `multipart/form-data`, UTF-8 file in part `file` | 200 JSON | as above, plus 400 missing `file` part |
+
+Both inputs share one 5 MB limit (`analysis.max-text-size`) and strict UTF-8 decoding; a leading BOM is ignored.
 
 Response shape:
 ```json
@@ -49,4 +52,8 @@ curl -s localhost:8082/actuator/health
 # Analyse raw text (--data-binary keeps newlines, unlike -d)
 curl -s -X POST localhost:8081/api/v1/analyses -H 'Content-Type: text/plain' \
      --data-binary 'The quick brown fox. The lazy dog sleeps. The end'
+
+# Analyse an uploaded file
+printf 'The cat sat. The dog ran.\nThe end' > sample.txt
+curl -s -X POST localhost:8081/api/v1/analyses -F file=@sample.txt
 ```

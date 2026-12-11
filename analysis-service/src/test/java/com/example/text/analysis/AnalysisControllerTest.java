@@ -6,12 +6,15 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -24,10 +27,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * media types and the JSON shape.
  */
 @WebMvcTest(AnalysisController.class)
-@Import(TextAnalyzer.class)
+@Import({TextAnalyzer.class, TextInputReader.class})
 class AnalysisControllerTest {
 
     private static final String URL = "/api/v1/analyses";
+    /** The real configured limit (application.yml: analysis.max-text-size = 5MB, binary units). */
+    private static final int LIMIT = 5 * 1024 * 1024;
+    private static final byte[] INVALID_UTF8 = {(byte) 'a', (byte) 0xC3, (byte) 0x28};
+
+    private static byte[] letters(int size) {
+        byte[] bytes = new byte[size];
+        Arrays.fill(bytes, (byte) 'a');
+        return bytes;
+    }
+
+    private static MockMultipartFile textFile(byte[] content) {
+        return new MockMultipartFile("file", "sample.txt", MediaType.TEXT_PLAIN_VALUE, content);
+    }
 
     @Autowired
     private MockMvc mockMvc;
@@ -104,5 +120,81 @@ class AnalysisControllerTest {
         mockMvc.perform(get(URL))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(header().string(HttpHeaders.ALLOW, "POST"));
+    }
+
+    // --- size limit and decoding, raw text ---
+
+    @Test
+    void rawTextAtExactlyTheLimitIsAccepted() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content(letters(LIMIT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.bytes").value(LIMIT));
+    }
+
+    @Test
+    void rawTextOverTheLimitReturns413ProblemDetail() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content(letters(LIMIT + 1)))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("text exceeds the limit of " + LIMIT + " bytes"));
+    }
+
+    @Test
+    void rawTextWithInvalidUtf8Returns400() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content(INVALID_UTF8))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("text is not valid UTF-8"));
+    }
+
+    // --- file upload ---
+
+    @Test
+    void uploadedFileReturnsTheSameAnalysisAsRawText() throws Exception {
+        mockMvc.perform(multipart(URL).file(textFile("The cat. The dog.".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.counts.words").value(4))
+                .andExpect(jsonPath("$.counts.characters").value(17))
+                .andExpect(jsonPath("$.topWords[0].word").value("the"))
+                .andExpect(jsonPath("$.sentences.length()").value(2));
+    }
+
+    @Test
+    void uploadedFileWithByteOrderMarkIsNotCountedAsCharacter() throws Exception {
+        byte[] withBom = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF, (byte) 'h', (byte) 'i'};
+
+        mockMvc.perform(multipart(URL).file(textFile(withBom)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.characters").value(2))
+                .andExpect(jsonPath("$.counts.bytes").value(2));
+    }
+
+    @Test
+    void missingFilePartReturns400ProblemDetail() throws Exception {
+        mockMvc.perform(multipart(URL).file(new MockMultipartFile("document", "a.txt", "text/plain", new byte[]{'x'})))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail", containsString("file")));
+    }
+
+    @Test
+    void oversizedFileReturns413() throws Exception {
+        mockMvc.perform(multipart(URL).file(textFile(letters(LIMIT + 1))))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void fileWithInvalidUtf8Returns400() throws Exception {
+        mockMvc.perform(multipart(URL).file(textFile(INVALID_UTF8)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("text is not valid UTF-8"));
+    }
+
+    @Test
+    void blankFileReturns400() throws Exception {
+        mockMvc.perform(multipart(URL).file(textFile("  \n".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("text must not be blank"));
     }
 }
