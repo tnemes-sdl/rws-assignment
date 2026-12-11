@@ -23,9 +23,17 @@ Result:
   from analysis-service config; they return with `StatsClient` in task 7.
 
 ## Task 2 — `TextAnalyzer` core
-Depends on: 1 · Status: Open
+Depends on: 1 · Status: **Done**
 - Plain-Java counts (words, code points, UTF-8 bytes), top 10, sentences (D7–D9).
 - Tests: parameterized unit tests — empty, Unicode/emoji, punctuation, case, ties, < 10 words, `...`, no trailing period.
+
+Result:
+- Added: `TextAnalyzer` (`@Service`, stateless), `TextAnalysis` record with nested `WordCount`,
+  `TextAnalyzerTest` (29 tests in 4 nested groups: Counts, Words, TopWords, Sentences).
+- Verified: `mvn -pl analysis-service verify` → BUILD SUCCESS, 31 tests (29 new + 2 smoke).
+  JaCoCo: `TextAnalyzer` 25/25 lines, 4/4 branches. Mutation check by hand: ascending sort, UTF-16 length
+  instead of code points, and case-sensitive counting each made `TextAnalyzerTest` fail (4, 1, 2 failures).
+- Deviations: none. CJK limitation (D7) pinned by `languagesWithoutSpacesCountOneWordPerRun`.
 
 ## Task 3 — `POST /api/v1/analyses` with raw `text/plain`
 Depends on: 2 · Status: Open
