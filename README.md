@@ -69,7 +69,14 @@ curl -s -X POST localhost:8081/api/v1/analyses -H 'Content-Type: text/plain' \
 printf 'The cat sat. The dog ran.\nThe end' > sample.txt
 curl -s -X POST localhost:8081/api/v1/analyses -F file=@sample.txt
 
-# Stats (until task 7 wires the services, record an event by hand)
-curl -s -X POST localhost:8082/api/v1/stats/text-events -H 'Content-Type: application/json' -d '{"wordCount": 42}' -w '%{http_code}\n'
+# Stats: every successful analysis above was reported by analysis-service
 curl -s localhost:8082/api/v1/stats
+
+# Internal endpoint analysis-service calls (shown for completeness)
+curl -s -X POST localhost:8082/api/v1/stats/text-events -H 'Content-Type: application/json' -d '{"wordCount": 42}' -w '%{http_code}\n'
 ```
+
+analysis-service reports each successful analysis to stats-service synchronously and best-effort: if stats-service is
+down or slow, the analysis still returns 200 and a `Stats not updated (best-effort)` warning is logged. The call is
+bounded by `spring.http.client.connect-timeout` (1 s) and `read-timeout` (2 s). The target URL is
+`STATS_SERVICE_URL` (default `http://localhost:8082`); ports can be changed with `--server.port=...`.

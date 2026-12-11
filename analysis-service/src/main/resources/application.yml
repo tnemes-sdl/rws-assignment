@@ -13,6 +13,16 @@ spring:
       # The request limit is a little higher than the file limit to leave room for multipart headers.
       max-file-size: ${analysis.max-text-size}
       max-request-size: 6MB
+  http:
+    client:
+      # Stats reporting is synchronous and best-effort (PLAN.md D2, D3): these bound the extra latency a slow or
+      # unreachable stats-service can add to an analysis request.
+      connect-timeout: 1s
+      read-timeout: 2s
+
+clients:
+  stats-service:
+    base-url: ${STATS_SERVICE_URL:http://localhost:8082}
 
 # Applies to both raw text and uploaded files (PLAN.md D11); enforced by TextInputReader.
 analysis:

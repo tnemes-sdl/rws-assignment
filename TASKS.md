@@ -110,10 +110,26 @@ Result:
 - Deviation: endpoint renamed `samples` → `text-events` to match the table.
 
 ## Task 7 — Wire analysis → stats
-Depends on: 4, 6 · Status: Open
+Depends on: 4, 6 · Status: **Done**
 - `StatsClient` (RestClient, config URL, timeouts), best-effort reporting (D2, D3).
 - Note from tasks 5–6: target is `POST /api/v1/stats/text-events` with `{"wordCount": n}` → 204.
 - Tests: `@RestClientTest` + `MockRestServiceServer`; analysis still 200 when stats is down.
+
+Result:
+- Added: `StatsClient` (`RestClient` from Boot's builder, base URL `clients.stats-service.base-url` /
+  `STATS_SERVICE_URL`; any failure → `StatsReportException`), `StatsReportException`, `TextAnalysisService`
+  (analyze, then report best-effort; logs a one-line WARN with the root cause). `AnalysisController` now calls
+  `TextAnalysisService`. `application.yml`: `spring.http.client.connect-timeout: 1s`, `read-timeout: 2s`, client URL.
+- Tests: `StatsClientTest` (4, `@RestClientTest`: URL/method/JSON body, 503, 400, I/O error), `StatsClientTimeoutTest`
+  (real silent HTTP server: call fails within the 300 ms read timeout; with 10 s it fails the 5 s guard — checked),
+  `TextAnalysisServiceTest` (3 unit tests), `AnalysisControllerTest` +4 (reports word count for raw and file,
+  200 when stats down, rejected input not reported; `StatsClient` mocked, existing tests unchanged).
+- Verified: `mvn -pl analysis-service verify` → 68 tests green. End-to-end on ports 18081/18082 (8081/8082 were in
+  use by the user's own `spring-boot:run` processes): 2 analyses → stats 14 words / 2 texts; blank → 400, not
+  counted; stats-service stopped (port refused) → analysis 200 in 6 ms + WARN; stats-service restarted → still
+  14 / 2 (outage text not counted, data persisted).
+- Deviation: new `TextAnalysisService` (not in the task list) holds the best-effort policy, so neither the controller
+  nor the client swallows errors.
 
 ## Task 8 — Docker Compose (optional)
 Depends on: 7 · Status: Open

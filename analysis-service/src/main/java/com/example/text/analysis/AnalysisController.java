@@ -22,11 +22,11 @@ import java.io.UncheckedIOException;
 public class AnalysisController {
 
     private final TextInputReader reader;
-    private final TextAnalyzer analyzer;
+    private final TextAnalysisService analysisService;
 
-    public AnalysisController(TextInputReader reader, TextAnalyzer analyzer) {
+    public AnalysisController(TextInputReader reader, TextAnalysisService analysisService) {
         this.reader = reader;
-        this.analyzer = analyzer;
+        this.analysisService = analysisService;
     }
 
     /**
@@ -49,6 +49,6 @@ public class AnalysisController {
     }
 
     private AnalysisResponse analyze(String text) {
-        return AnalysisResponse.from(analyzer.analyze(text));
+        return AnalysisResponse.from(analysisService.analyze(text));
     }
 }

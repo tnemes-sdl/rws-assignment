@@ -7,12 +7,18 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.ResourceAccessException;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,10 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * HTTP contract of the analysis resource: web layer only, with the real (pure, fast) {@link TextAnalyzer}.
  * The analysis rules themselves are covered in {@link TextAnalyzerTest}; here we check mapping, status codes,
- * media types and the JSON shape.
+ * media types and the JSON shape. The outbound {@link StatsClient} is mocked: no stats-service is running.
  */
 @WebMvcTest(AnalysisController.class)
-@Import({TextAnalyzer.class, TextInputReader.class})
+@Import({TextAnalyzer.class, TextInputReader.class, TextAnalysisService.class})
 class AnalysisControllerTest {
 
     private static final String URL = "/api/v1/analyses";
@@ -47,6 +53,9 @@ class AnalysisControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private StatsClient statsClient;
 
     @Test
     void plainTextReturns200WithCountsTopWordsAndSentences() throws Exception {
@@ -196,5 +205,43 @@ class AnalysisControllerTest {
         mockMvc.perform(multipart(URL).file(textFile("  \n".getBytes(StandardCharsets.UTF_8))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("text must not be blank"));
+    }
+
+    // --- reporting to stats-service (PLAN.md D3, D10) ---
+
+    @Test
+    void successfulAnalysisReportsItsWordCount() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content("The cat. The dog."))
+                .andExpect(status().isOk());
+
+        verify(statsClient).recordTextEvent(4);
+    }
+
+    @Test
+    void uploadedFileIsReportedToo() throws Exception {
+        mockMvc.perform(multipart(URL).file(textFile("one two".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isOk());
+
+        verify(statsClient).recordTextEvent(2);
+    }
+
+    @Test
+    void analysisStillReturns200WhenStatsServiceIsDown() throws Exception {
+        willThrow(new StatsReportException("down", new ResourceAccessException("Connection refused")))
+                .given(statsClient).recordTextEvent(anyInt());
+
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content("The cat. The dog."))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.words").value(4));
+    }
+
+    @Test
+    void rejectedInputIsNotReported() throws Exception {
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content("   "))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post(URL).contentType(MediaType.TEXT_PLAIN).content(INVALID_UTF8))
+                .andExpect(status().isBadRequest());
+
+        verify(statsClient, never()).recordTextEvent(anyInt());
     }
 }
